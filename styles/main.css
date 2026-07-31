@@ -143,6 +143,45 @@ h1 span {
     color: #7a7f86;
 }
 
+/* Live weather (Open-Meteo) */
+.weather-meta {
+    font-weight: 400;
+    font-size: 0.7rem;
+    color: #6b7a90;
+    margin-left: 0.35rem;
+    letter-spacing: 0.02em;
+}
+
+#weather {
+    font-size: 0.95rem;
+    line-height: 1.35;
+    font-weight: 600;
+}
+
+#weather .weather-layers {
+    font-weight: 500;
+    font-size: 0.85em;
+    color: #9fb0c7;
+}
+
+#weather .weather-vis {
+    font-weight: 500;
+    font-size: 0.85em;
+    color: #9fb0c7;
+}
+
+#weather .weather-loading {
+    color: #6b7a90;
+    font-weight: 500;
+    font-style: italic;
+}
+
+#weather .weather-na {
+    color: #6b7a90;
+    font-weight: 500;
+}
+
+
 .instructions {
     font-size: 0.85rem;
     color: #888;

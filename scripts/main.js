@@ -1,4 +1,10 @@
 import { calculateTotality, ECLIPSE_2026_AUG_12 } from './eclipse-calculator.js';
+import {
+    fetchLiveWeather,
+    forecastHorizonOk,
+    formatWeatherHtml,
+    cloudClass
+} from './live-weather.js';
 
 /**
  * Process items in chunks, yielding to allow rendering between chunks.
@@ -83,11 +89,114 @@ const distanceEl = document.getElementById('distance');
 const lockedLinksEl = document.getElementById('locked-links');
 
 let locationLocked = false;
+let weatherEl = null;
+let weatherMetaEl = null;
+let weatherTimer = null;
+let weatherReqId = 0;
+
+function ensureWeatherUi() {
+    if (weatherEl && document.body.contains(weatherEl)) {
+        return weatherEl;
+    }
+    weatherEl = document.getElementById('weather');
+    weatherMetaEl = document.getElementById('weather-meta');
+    if (weatherEl) {
+        return weatherEl;
+    }
+
+    const content = document.querySelector('.info-content');
+    if (!content) return null;
+
+    const item = document.createElement('div');
+    item.className = 'info-item';
+    item.id = 'weather-box';
+    item.innerHTML = [
+        '<label>Sky <span class="weather-meta" id="weather-meta"></span></label>',
+        '<div class="value" id="weather">-</div>'
+    ].join('');
+
+    const durationItem = durationEl?.closest?.('.info-item');
+    if (durationItem && durationItem.parentElement === content) {
+        durationItem.insertAdjacentElement('afterend', item);
+    } else {
+        content.appendChild(item);
+    }
+
+    weatherEl = document.getElementById('weather');
+    weatherMetaEl = document.getElementById('weather-meta');
+
+    const instr = document.querySelector('.instructions');
+    if (instr && !/open-meteo/i.test(instr.textContent || '')) {
+        instr.insertAdjacentHTML(
+            'beforeend',
+            ' · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'
+        );
+    }
+    return weatherEl;
+}
+
+function renderWeatherShell({ climate, loading = false, live = null, error = null, meta = '' }) {
+    const el = ensureWeatherUi();
+    if (!el) return;
+    el.innerHTML = formatWeatherHtml({ climate, live, loading, error });
+    if (weatherMetaEl) {
+        weatherMetaEl.textContent = meta || '';
+    }
+}
+
+/**
+ * Debounced Open-Meteo lookup for the eclipse-day hour nearest mid-totality.
+ * Climate % stays synchronous from the static grid; forecast fills in async.
+ */
+function scheduleWeatherUpdate(lat, lon, midIso, { immediate = false } = {}) {
+    const climate = getCloudChance(lat, lon);
+    const date = eclipseElements?.date;
+    if (!date) {
+        renderWeatherShell({ climate });
+        return;
+    }
+
+    if (!forecastHorizonOk(date)) {
+        const days = Math.ceil((Date.parse(date + 'T12:00:00Z') - Date.now()) / 86400000);
+        renderWeatherShell({
+            climate,
+            live: { available: false, reason: 'horizon', daysUntil: days, horizonDays: 16 }
+        });
+        return;
+    }
+
+    const reqId = ++weatherReqId;
+    renderWeatherShell({ climate, loading: true });
+
+    clearTimeout(weatherTimer);
+    const run = async () => {
+        try {
+            const live = await fetchLiveWeather(lat, lon, date, midIso);
+            if (reqId !== weatherReqId) return;
+            const hour = live?.available && live.time ? live.time.slice(11, 16) + ' UTC' : '';
+            renderWeatherShell({ climate, live, meta: hour });
+        } catch (err) {
+            if (reqId !== weatherReqId) return;
+            renderWeatherShell({
+                climate,
+                error: err?.message || 'forecast offline'
+            });
+        }
+    };
+
+    if (immediate) {
+        run();
+    } else {
+        weatherTimer = setTimeout(run, 280);
+    }
+}
+
 
 locationBoxEl.addEventListener('click', () => {
     if (locationLocked) {
         locationLocked = false;
         locationLabelEl.textContent = 'Location';
+        if (weatherMetaEl) weatherMetaEl.textContent = '';
     }
 });
 
@@ -230,13 +339,7 @@ function updateDurationDisplay(lat, lon, inPath) {
     if (cloudChance === null) {
         durationEl.textContent = formatDuration(result);
     } else {
-        const cloudClass = cloudChance < 16 ? 'cloud-0'
-            : cloudChance < 33 ? 'cloud-1'
-                : cloudChance < 50 ? 'cloud-2'
-                    : cloudChance < 66 ? 'cloud-3'
-                        : cloudChance < 83 ? 'cloud-4'
-                            : 'cloud-5';
-        durationEl.innerHTML = `${formatDuration(result)} · <span class="${cloudClass}">${cloudChance}% cloud</span>`;
+        durationEl.innerHTML = `${formatDuration(result)} · <span class="${cloudClass(cloudChance)}" title="CM SAF climatology">${cloudChance}% climate</span>`;
     }
 }
 
@@ -631,6 +734,9 @@ async function initMap() {
         }
 
         updateDurationDisplay(lat, lon, inPath);
+        // Live forecast is debounced — climate grid stays instant on the duration line.
+        const hoverResult = inPath ? calculateTotality(lat, lon, eclipseElements) : null;
+        scheduleWeatherUpdate(lat, lon, hoverResult?.mid, { immediate: false });
     });
 
     map.addListener('click', (event) => {
@@ -644,6 +750,7 @@ async function initMap() {
 
         updateDurationDisplay(lat, lon, result.inTotality);
         updateLockedLinks(lat, lon, result);
+        scheduleWeatherUpdate(lat, lon, result.mid, { immediate: true });
     });
 
     map.addListener('idle', () => writeMapStateToUrl(map));
@@ -899,6 +1006,9 @@ async function initMap() {
 
 // Export for Google Maps callback
 window.__initMapImpl = initMap;
+// Debug/test hook used in local previews when Maps referrer keys block the canvas.
+window.__debugWeather = scheduleWeatherUpdate;
+window.__ensureWeatherUi = ensureWeatherUi;
 if (window.__initMapPending) {
     window.__initMapPending = false;
     window.__initMapImpl();

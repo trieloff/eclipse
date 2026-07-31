@@ -25,6 +25,16 @@ Currently available: 2026, 2027, 2028, 2030
 
 - Clicking a location locks it and shows links for driving directions (from a POI with `category: home`), Shadowmap, and Airbnb.
 
+
+## Live weather (eclipse day)
+
+On hover/click the info panel shows a **Sky** row:
+
+- **climate** — CM SAF CLARA-A3 climatology (static grid, Aug window 2002–2020)
+- **forecast** — Open-Meteo hourly cloud cover (total + low/mid/high) for the eclipse date, hour nearest mid-totality
+
+Forecast is free and keyless via `api.open-meteo.com`. It only resolves once the eclipse is inside the ~16-day forecast horizon; earlier, the UI shows "forecast in Nd". Point lookups are cached at 0.25° (same as the climate grid). Implementation: `scripts/live-weather.js`, wired from `scripts/main.js`.
+
 ## Development
 
 ```bash
