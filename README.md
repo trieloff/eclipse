@@ -1,5 +1,7 @@
 # Eclipse Maps
 
+![Three people, eclipse glasses pushed up, watch the total eclipse with bare eyes over a plain with windmills](https://raw.githubusercontent.com/trieloff/eclipse/main/docs/hero.webp)
+
 Interactive maps of total solar eclipse paths with cloud climatology.
 
 **Live:** https://trieloff.github.io/eclipse/2026/spain.html
